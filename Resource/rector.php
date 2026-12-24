@@ -40,8 +40,9 @@ return RectorConfig::configure()
     ])
     ->withSets([
         LevelSetList::UP_TO_PHP_82,
-        // Symfony 7.4 対応 (@Route → #[Route], buildForm(): void 等)
-        SymfonySetList::SYMFONY_74,
+        // インストール済みの Symfony のバージョンに合うルールだけが実行される (@Route → #[Route], buildForm(): void 等)
+        // rector 2.6.2 でバージョン別のセット定数 (SYMFONY_74 等) は撤去された
+        SymfonySetList::COMPOSER_BASED,
         SymfonySetList::SYMFONY_CODE_QUALITY,
     ])
     // Symfony 等のアノテーション → アトリビュート変換を有効化
