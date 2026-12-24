@@ -172,7 +172,7 @@ class SalesReportController extends AbstractController
             $options = $this->getRenderOptions($reportType, $searchData);
         }
 
-        $template = is_null($reportType) ? 'term' : $reportType;
+        $template = $reportType ?? 'term';
         log_info('SalesReport Plugin : render ', ['template' => $template]);
 
         return $this->render(
