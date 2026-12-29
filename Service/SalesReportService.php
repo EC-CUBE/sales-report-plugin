@@ -18,6 +18,7 @@ use Doctrine\ORM\NoResultException;
 use Eccube\Common\EccubeConfig;
 use Eccube\Entity\Master\OrderStatus;
 use Eccube\Entity\Order;
+use Eccube\Entity\Shipping;
 
 /**
  * Class SalesReportService.
@@ -28,6 +29,8 @@ class SalesReportService
      * @var string
      */
     private $reportType;
+
+    private bool $byShippingDate = false;
 
     /**
      * @var string
@@ -153,6 +156,7 @@ class SalesReportService
         // セッションキーには unit を含まない検索条件が保存されることがある。
         // 未指定のまま期間別の集計に進むと集計単位が決まらないため既定値を入れる。
         $this->unit = $request['unit'] ?? 'byDay';
+        $this->byShippingDate = ($request['date_basis'] ?? 'order') === 'shipping';
 
         return $this;
     }
@@ -176,12 +180,29 @@ class SalesReportService
         $qb
             ->select('o')
             ->from(Order::class, 'o')
-            ->andWhere('o.order_date >= :start')
-            ->andWhere('o.order_date < :end')
             ->andWhere('o.OrderStatus NOT IN (:excludes)')
             ->setParameter(':excludes', $excludes)
             ->setParameter(':start', new \DateTime($this->termStart))
             ->setParameter(':end', new \DateTime($this->termEnd));
+        if ($this->byShippingDate) {
+            // 全配送先の出荷が完了した受注を、最後の出荷日に一度だけ集計する。
+            // 期間で絞り込む前に、未出荷や期間外の配送も含めて判定する。
+            $shippedOrders = $this->entityManager->createQueryBuilder()
+                ->select('IDENTITY(s.Order)')
+                ->from(Shipping::class, 's')
+                ->groupBy('s.Order')
+                ->having('COUNT(s.shipping_date) = COUNT(s.id)')
+                ->andHaving('MAX(s.shipping_date) >= :start')
+                ->andHaving('MAX(s.shipping_date) < :end');
+            $qb->andWhere($qb->expr()->in('o.id', $shippedOrders->getDQL()));
+            if ($this->reportType === 'term') {
+                $qb->addSelect('sh')->innerJoin('o.Shippings', 'sh');
+            }
+        } else {
+            $qb->andWhere('o.order_date >= :start')
+                ->andWhere('o.order_date < :end');
+        }
+
         if ($this->reportType === 'product') {
             $qb->addSelect('oi')->innerJoin('o.OrderItems', 'oi', 'WITH', 'oi.OrderItemType = 1');
         }
@@ -445,36 +466,42 @@ class SalesReportService
         $orderNumber = 0;
         $format = $this->formatUnit();
 
-        // Sort date in week
-        if ($this->unit == 'byWeekDay') {
-            $raw = ['Sun' => '', 'Mon' => '', 'Tue' => '', 'Wed' => '', 'Thu' => '', 'Fri' => '', 'Sat' => ''];
-            $price = $raw;
-        }
-
-        for ($term = $start; $term < $end; $term = $term->modify('+ 1 Hour')) {
-            $date = $term->format($format);
-            $raw[$date] = [
-                'price' => 0,
-                'time' => 0,
-                'male' => 0,
-                'female' => 0,
-                'other' => 0,
-                'member_male' => 0,
-                'nonmember_male' => 0,
-                'member_female' => 0,
-                'nonmember_female' => 0,
-            ];
-            $price[$date] = 0;
+        $emptyRow = [
+            'price' => 0,
+            'time' => 0,
+            'male' => 0,
+            'female' => 0,
+            'other' => 0,
+            'member_male' => 0,
+            'nonmember_male' => 0,
+            'member_female' => 0,
+            'nonmember_female' => 0,
+        ];
+        if ($this->unit === 'byWeekDay') {
+            // 短い期間でも、合計計算と CSV 出力には全曜日の行が必要。
+            $weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            $raw = array_fill_keys($weekdays, $emptyRow);
+            $price = array_fill_keys($weekdays, 0);
+        } else {
+            for ($term = $start; $term < $end; $term = $term->modify('+ 1 Hour')) {
+                $date = $term->format($format);
+                $raw[$date] = $emptyRow;
+                $price[$date] = 0;
+            }
         }
 
         foreach ($data as $Order) {
             /* @var $Order \Eccube\Entity\Order */
-            $orderDate = $Order
-                ->getOrderDate()
-                ->format($format);
-            $price[$orderDate] += $Order->getPaymentTotal();
-            $raw[$orderDate]['price'] += $Order->getPaymentTotal();
-            ++$raw[$orderDate]['time'];
+            $reportDate = $Order->getOrderDate();
+            if ($this->byShippingDate) {
+                $reportDate = max($Order->getShippings()->map(
+                    static fn (Shipping $Shipping) => $Shipping->getShippingDate()
+                )->toArray());
+            }
+            $bucket = $reportDate->format($format);
+            $price[$bucket] += $Order->getPaymentTotal();
+            $raw[$bucket]['price'] += $Order->getPaymentTotal();
+            ++$raw[$bucket]['time'];
 
             // Get sex
             $Sex = $Order->getSex();
@@ -482,17 +509,17 @@ class SalesReportService
             if ($Sex) {
                 $sexId = $Sex->getId();
             } else {
-                ++$raw[$orderDate]['other'];
+                ++$raw[$bucket]['other'];
             }
-            $raw[$orderDate]['male'] += ($sexId == self::MALE);
-            $raw[$orderDate]['female'] += ($sexId == self::FEMALE);
+            $raw[$bucket]['male'] += ($sexId == self::MALE);
+            $raw[$bucket]['female'] += ($sexId == self::FEMALE);
 
             if ($Order->getCustomer()) {
-                $raw[$orderDate]['member_male'] += ($sexId == self::MALE);
-                $raw[$orderDate]['member_female'] += ($sexId == self::FEMALE);
+                $raw[$bucket]['member_male'] += ($sexId == self::MALE);
+                $raw[$bucket]['member_female'] += ($sexId == self::FEMALE);
             } else {
-                $raw[$orderDate]['nonmember_male'] += ($sexId == self::MALE);
-                $raw[$orderDate]['nonmember_female'] += ($sexId == self::FEMALE);
+                $raw[$bucket]['nonmember_male'] += ($sexId == self::MALE);
+                $raw[$bucket]['nonmember_female'] += ($sexId == self::FEMALE);
             }
 
             ++$orderNumber;
@@ -636,8 +663,8 @@ class SalesReportService
             /* @var $Order \Eccube\Entity\Order */
             $birth = $Order->getBirth();
             $orderDate = $Order->getOrderDate();
-            if ($birth) {
-                $orderDate = $orderDate ?: new \DateTime();
+            // 出荷日基準でも購入時の年代を使い、受注日がない場合は不明とする。
+            if ($birth && $orderDate) {
                 $age = (floor($birth->diff($orderDate)->y / 10) * 10);
             }
             if (!isset($result[$age])) {

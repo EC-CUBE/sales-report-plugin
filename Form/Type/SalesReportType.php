@@ -45,6 +45,15 @@ class SalesReportType extends AbstractType
             ->add('term_type', HiddenType::class, [
                 'required' => false,
             ])
+            ->add('date_basis', ChoiceType::class, [
+                'label' => 'sales_report.admin.label.date_basis',
+                'choices' => [
+                    'sales_report.admin.label.order_date' => 'order',
+                    'sales_report.admin.label.shipping_date' => 'shipping',
+                ],
+                'data' => 'order',
+                'empty_data' => 'order',
+            ])
             ->add('monthly_year', ChoiceType::class, [
                 'label' => 'sales_report.admin.label.monthly_year',
                 'required' => true,
