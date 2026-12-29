@@ -148,6 +148,16 @@ Copyright (C) EC-CUBE CO.,LTD. All Rights Reserved.
                         </div>
 
                         <div class="card-body">
+                            <div class="row mb-2">
+                                <div class="col-3">{{ form_label(form.date_basis) }}</div>
+                                <div class="col">
+                                    <div class="w-auto d-inline-block">
+                                        {{ form_widget(form.date_basis, {'attr': {'aria-describedby': 'sales_report_basis_help'}}) }}
+                                    </div>
+                                    {{ form_errors(form.date_basis) }}
+                                    <div class="form-text" id="sales_report_basis_help">{{ 'sales_report.admin.help.shipping_date'|trans }}</div>
+                                </div>
+                            </div>
                             {% block option %}{% endblock %}
 
                             <div class="row">

@@ -4,6 +4,10 @@ sales_report.admin.label.monthly_year: 年
 sales_report.admin.label.monthly_month: 月
 sales_report.admin.label.term_start: 期間集計
 sales_report.admin.label.term_end: 期間集計
+sales_report.admin.label.date_basis: 集計基準日
+sales_report.admin.label.order_date: 受注日
+sales_report.admin.label.shipping_date: 出荷日
+sales_report.admin.help.shipping_date: 出荷日を選択すると、すべての配送先への出荷が完了した受注のみを、最後の出荷日にまとめて集計します。
 sales_report.admin.label.unit: 集計単位
 sales_report.admin.label.byDay: 日別
 sales_report.admin.label.byMonth: 月別
