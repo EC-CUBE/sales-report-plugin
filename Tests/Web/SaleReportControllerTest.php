@@ -299,4 +299,30 @@ class SaleReportControllerTest extends SaleReportCommon
             ['_product', 'term'],
         ];
     }
+
+    public function testOneDayWeekdayReportAlsoExportsTheWholeWeek(): void
+    {
+        [$Order] = $this->createOrderByCustomer(1);
+        $Order->setOrderDate(new \DateTime('2024-04-01 00:00:00'));
+        $Order->setPaymentTotal('9876');
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $this->client->request('POST', $this->generateUrl('sales_report_admin_term'), [
+            'sales_report' => [
+                'term_type' => 'term',
+                'term_start' => '2024-04-01',
+                'term_end' => '2024-04-01',
+                'unit' => 'byWeekDay',
+                '_token' => 'dummy',
+            ],
+        ]);
+        $this->assertTrue($this->client->getResponse()->isSuccessful());
+        $this->client->request('POST', $this->generateUrl('sales_report_admin_export', ['type' => 'term']));
+        $this->assertTrue($this->client->getResponse()->isSuccessful());
+        $csv = $this->client->getInternalResponse()->getContent();
+        $this->assertMatchesRegularExpression('/Mon.*9876/', $csv);
+        $this->assertMatchesRegularExpression('/Sun.*0/', $csv);
+        $this->assertMatchesRegularExpression('/Sat.*0/', $csv);
+    }
 }

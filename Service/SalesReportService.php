@@ -445,26 +445,28 @@ class SalesReportService
         $orderNumber = 0;
         $format = $this->formatUnit();
 
-        // Sort date in week
-        if ($this->unit == 'byWeekDay') {
-            $raw = ['Sun' => '', 'Mon' => '', 'Tue' => '', 'Wed' => '', 'Thu' => '', 'Fri' => '', 'Sat' => ''];
-            $price = $raw;
-        }
-
-        for ($term = $start; $term < $end; $term = $term->modify('+ 1 Hour')) {
-            $date = $term->format($format);
-            $raw[$date] = [
-                'price' => 0,
-                'time' => 0,
-                'male' => 0,
-                'female' => 0,
-                'other' => 0,
-                'member_male' => 0,
-                'nonmember_male' => 0,
-                'member_female' => 0,
-                'nonmember_female' => 0,
-            ];
-            $price[$date] = 0;
+        $emptyRow = [
+            'price' => 0,
+            'time' => 0,
+            'male' => 0,
+            'female' => 0,
+            'other' => 0,
+            'member_male' => 0,
+            'nonmember_male' => 0,
+            'member_female' => 0,
+            'nonmember_female' => 0,
+        ];
+        if ($this->unit === 'byWeekDay') {
+            // 短い期間でも、合計計算と CSV 出力には全曜日の行が必要。
+            $weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            $raw = array_fill_keys($weekdays, $emptyRow);
+            $price = array_fill_keys($weekdays, 0);
+        } else {
+            for ($term = $start; $term < $end; $term = $term->modify('+ 1 Hour')) {
+                $date = $term->format($format);
+                $raw[$date] = $emptyRow;
+                $price[$date] = 0;
+            }
         }
 
         foreach ($data as $Order) {
